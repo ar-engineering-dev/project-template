@@ -1,0 +1,17 @@
+name: CI
+# Reusable-friendly placeholder. Detect the stack and replace the TODO step:
+#  - Maven:  mvn -B test
+#  - Gradle: ./gradlew test assembleDebug (+ emulator job for Android)
+#  - Node:   npm ci && npm test
+# Prefer calling a shared reusable workflow from a ci-templates repo:
+# jobs: { ci: { uses: OWNER/ci-templates/.github/workflows/ci.yml@main } }
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: TODO detect stack and run build + tests
+        run: echo "Replace with stack build/test commands; see comments above" && exit 1
