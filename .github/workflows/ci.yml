@@ -10,8 +10,8 @@ jobs:
     timeout-minutes: 5
     outputs: {code: "${{ steps.filter.outputs.code }}"}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Cache the stack's dependency dir, e.g. Gradle:
       # - uses: gradle/actions/setup-gradle@v4  # cache-read-only on PRs
       # Maven: actions/setup-java with cache: maven
