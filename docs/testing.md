@@ -18,3 +18,6 @@ No build is handed over as ready unless this gate is green.
 A red job blocks handover. Each owner-reported failure becomes a permanent
 regression test before the fix ships. Synthetic fixtures only: no real
 recordings, credentials or personal data in tests.
+
+## Fast/cheap CI
+Paths-filter, dependency/AVD/Robolectric caches, concurrency cancellation, short artifact retention, Robolectric/unit first and emulator last. Enable Codespaces prebuilds for `.devcontainer`.
