@@ -1,17 +1,41 @@
 name: CI
-# Reusable-friendly placeholder. Detect the stack and replace the TODO step:
-#  - Maven:  mvn -B test
-#  - Gradle: ./gradlew test assembleDebug (+ emulator job for Android)
-#  - Node:   npm ci && npm test
-# Prefer calling a shared reusable workflow from a ci-templates repo:
-# jobs: { ci: { uses: OWNER/ci-templates/.github/workflows/ci.yml@main } }
 on: [push, pull_request]
-permissions:
-  contents: read
+permissions: {contents: read}
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  build:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {code: "${{ steps.filter.outputs.code }}"}
     steps:
       - uses: actions/checkout@v4
-      - name: TODO detect stack and run build + tests
-        run: echo "Replace with stack build/test commands; see comments above" && exit 1
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+  build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Cache the stack's dependency dir, e.g. Gradle:
+      # - uses: gradle/actions/setup-gradle@v4  # cache-read-only on PRs
+      # Maven: actions/setup-java with cache: maven
+      # Node: actions/setup-node with cache: npm
+      # Robolectric: actions/cache ~/.m2/repository/org/robolectric
+      # Android emulator: actions/cache ~/.android/avd/* (snapshot)
+      - name: Validate template configuration
+        run: |
+          ruby -ryaml -e 'Dir["**/*.{yml,yaml}"].each { |f| YAML.load_file(f); puts f }'
+          python3 -m json.tool .devcontainer/devcontainer.json > /dev/null
+          bash -n .devcontainer/post-create.sh scripts/adopt.sh
+      # - uses: actions/upload-artifact@v4
+      #   with: {name: build-artifact, path: build/, retention-days: 7, compression-level: 0}
