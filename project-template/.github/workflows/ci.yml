@@ -1,0 +1,38 @@
+name: CI
+on: [push, pull_request]
+permissions: {contents: read}
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {code: "${{ steps.filter.outputs.code }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+  build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # Cache the stack's dependency dir, e.g. Gradle:
+      # - uses: gradle/actions/setup-gradle@v4  # cache-read-only on PRs
+      # Maven: actions/setup-java with cache: maven
+      # Node: actions/setup-node with cache: npm
+      # Robolectric: actions/cache ~/.m2/repository/org/robolectric
+      # Android emulator: actions/cache ~/.android/avd/* (snapshot)
+      - name: TODO detect stack and run build + tests
+        run: echo "Replace with stack build/test commands" && exit 1
+      # - uses: actions/upload-artifact@v4
+      #   with: {name: build-artifact, path: build/, retention-days: 7, compression-level: 0}

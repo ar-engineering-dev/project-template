@@ -1,0 +1,140 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request: {types: [opened, synchronize, reopened, ready_for_review]}
+permissions:
+  contents: read
+# Cheaper/faster: superseded runs on the same ref are cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'app/**'
+              - '*.gradle.kts'
+              - 'gradle/**'
+              - 'gradle.properties'
+              - '.github/workflows/ci.yml'
+            android:
+              - 'app/src/main/**'
+              - 'app/src/androidTest/**'
+              - 'app/build.gradle.kts'
+              - '.github/workflows/ci.yml'
+  # Robolectric-first: unit + Android-framework-on-JVM tests and the APK
+  # in ONE Gradle invocation. Docs-only changes skip this entirely.
+  build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      # Gradle user-home cache (dependencies + build cache). Only main
+      # writes it; PRs read it, so caches stay small and unpoisoned.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # Robolectric android-all jars live in ~/.m2, outside Gradle cache.
+      - name: Cache pinned sherpa-onnx AAR (48 MB, SHA-256 verified in build)
+        uses: actions/cache@v4
+        with:
+          path: app/build/sherpa
+          key: sherpa-aar-1.13.8-633c24321e06
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+      - name: Unit + Robolectric + coverage + APK (single invocation)
+        run: gradle testDebugUnitTest jacocoDebugReport assembleDebug --build-cache --parallel --stacktrace
+      - name: Upload debug APK (auto, every green build)
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 3
+          compression-level: 0
+      - name: Upload coverage report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: app/build/reports/jacoco/jacocoDebugReport/
+          if-no-files-found: ignore
+          retention-days: 3
+  # Emulator only when Android-facing code changed; AVD snapshot cached
+  # so boot is seconds. API35/pixel_8 = closest CI profile to Pixel 9a.
+  instrumented:
+    needs: [changes, build]
+    if: needs.changes.outputs.android == 'true' && (github.event_name == 'push' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+          cache-read-only: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Espresso + UI Automator + virtualised voice tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_8
+          force-avd-creation: false
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # Phase 1 fresh-install no-mic test first (revoking kills process).
+          script: |
+            gradle connectedDebugAndroidTest --build-cache --parallel --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=com.arengineering.aegis.VoiceWithoutMicPermissionEspressoTest
+            gradle connectedDebugAndroidTest --build-cache --parallel --stacktrace -Pandroid.testInstrumentationRunnerArguments.notClass=com.arengineering.aegis.VoiceWithoutMicPermissionEspressoTest
+            mkdir -p aegis-screenshots
+            adb pull /sdcard/Android/data/com.arengineering.aegis/files/aegis-screenshots/. aegis-screenshots/ || true
+            ls -la aegis-screenshots/
+            test -n "$(ls aegis-screenshots/*.png 2>/dev/null)"
+      - name: Upload emulator screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-emulator-screenshots
+          path: aegis-screenshots/
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Upload instrumented test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-instrumented-reports
+          path: app/build/reports/androidTests/
+          if-no-files-found: ignore
+          retention-days: 3
