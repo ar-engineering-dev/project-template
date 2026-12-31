@@ -15,5 +15,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -x scripts/human-e2e.sh ]; then echo 'Missing scripts/human-e2e.sh: define real user scenarios (do not fake)'; exit 1; fi
+          if [ ! -f scripts/human-e2e.sh ]; then echo 'Missing scripts/human-e2e.sh: define real user scenarios (do not fake)'; exit 1; fi
           bash scripts/human-e2e.sh
