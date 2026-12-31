@@ -1,0 +1,19 @@
+name: Human E2E
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  human-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run real-user scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x scripts/human-e2e.sh ]; then echo 'Missing scripts/human-e2e.sh: define real user scenarios (do not fake)'; exit 1; fi
+          bash scripts/human-e2e.sh
